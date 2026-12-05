@@ -1,0 +1,452 @@
+\documentclass[conference]{IEEEtran}
+\usepackage{times}
+
+% numbers option provides compact numerical references in the text. 
+\usepackage[numbers]{natbib}
+\usepackage{graphicx}
+\usepackage[caption=false]{subfig}
+\usepackage{amsfonts,amssymb,amsbsy,amsmath,amsthm}
+\usepackage{booktabs,multirow,multicol,makecell}
+\usepackage[bookmarks=true]{hyperref}
+\usepackage{lipsum}
+
+\makeatletter
+\newcommand{\showfontsize}{\f@size pt}
+\makeatother
+
+\pdfinfo{
+   /Author (Anonymous)
+   /Title  (Robots: Our new overlords)
+   /CreationDate (D:20101201120000)
+   /Subject (Robots)
+   /Keywords (Robots;Overlords)
+}
+
+\begin{document}
+
+% paper title
+\title{Bayesian Inference for External Contact Estimation}
+
+% You will get a Paper-ID when submitting a pdf file to the conference system
+\author{Author Names Omitted for Anonymous Review. Paper-ID [add your ID here]}
+
+%\author{\authorblockN{Michael Shell}
+%\authorblockA{School of Electrical and\\Computer Engineering\\
+%Georgia Institute of Technology\\
+%Atlanta, Georgia 30332--0250\\
+%Email: mshell@ece.gatech.edu}
+%\and
+%\authorblockN{Homer Simpson}
+%\authorblockA{Twentieth Century Fox\\
+%Springfield, USA\\
+%Email: homer@thesimpsons.com}
+%\and
+%\authorblockN{James Kirk\\ and Montgomery Scott}
+%\authorblockA{Starfleet Academy\\
+%San Francisco, California 96678-2391\\
+%Telephone: (800) 555--1212\\
+%Fax: (888) 555--1212}}
+
+
+% avoiding spaces at the end of the author lines is not a problem with
+% conference papers because we don't use \thanks or \IEEEmembership
+
+
+% for over three affiliations, or if they all won't fit within the width
+% of the page, use this alternative format:
+% 
+%\author{\authorblockN{Michael Shell\authorrefmark{1},
+%Homer Simpson\authorrefmark{2},
+%James Kirk\authorrefmark{3}, 
+%Montgomery Scott\authorrefmark{3} and
+%Eldon Tyrell\authorrefmark{4}}
+%\authorblockA{\authorrefmark{1}School of Electrical and Computer Engineering\\
+%Georgia Institute of Technology,
+%Atlanta, Georgia 30332--0250\\ Email: mshell@ece.gatech.edu}
+%\authorblockA{\authorrefmark{2}Twentieth Century Fox, Springfield, USA\\
+%Email: homer@thesimpsons.com}
+%\authorblockA{\authorrefmark{3}Starfleet Academy, San Francisco, California 96678-2391\\
+%Telephone: (800) 555--1212, Fax: (888) 555--1212}
+%\authorblockA{\authorrefmark{4}Tyrell Inc., 123 Replicant Street, Los Angeles, California 90210--4321}}
+
+% \author{\authorblockN{Ke Qiu\textsuperscript{1,2}\authorrefmark{1},
+% Yushi She\textsuperscript{2}\authorrefmark{1},
+% Xuan Lin\textsuperscript{2}\authorrefmark{1},
+% Jiawei Tang\textsuperscript{2},
+% Hengjin Li\textsuperscript{2},
+% Sichao Liu\textsuperscript{3} and
+% Yuquan Wang\textsuperscript{2}}
+% \authorblockA{\textsuperscript{1}Zhejiang University\quad\textsuperscript{2}X Square Robot\quad\textsuperscript{3}KTH\quad\authorrefmark{1}Equal contribution}}
+
+
+
+\maketitle
+
+\begin{abstract}
+External contact estimation is an intrinsically underdetermined problem, as distinct contact configurations can explain the same observation. Existing methods return one or a few explanations through optimisation, sampling, or training, leaving this multi-solution nature uncharacterised. We propose a probabilistic framework that casts contact estimation as Bayesian inference over contact sets of arbitrary cardinality and applies whether the robot has a fixed or floating base. Proprioceptive measurements enter through the likelihood with an exact analytical form. Exteroceptive information, such as vision and electronic skin, enters through the contact set prior to disambiguate explanations that proprioception alone cannot distinguish. We conducted preliminary simulations on a manipulator, a quadruped, and a humanoid. We plan to validate the framework in simulation and on hardware soon.
+\end{abstract}
+
+\IEEEpeerreviewmaketitle
+
+\section{Introduction}
+\label{sec:introduction}
+
+Robots frequently make contact with the environment or humans, whether fixed-base manipulators or floating-base legged robots. Estimating external contacts is essential for safe reaction, physical human-robot interaction and whole-body control~\cite{haddadin2017robot}. The problem is to combine sensor measurements with the robot dynamics model to detect whether external contacts occur, localise contact points on the surface, and identify the contact force magnitudes~\cite{haddadin2017robot}.
+
+Existing methods fall into model-based and learning-based categories. Model-based approaches fit contact configurations to observations. Optimisation yields a single deterministic result, and sampling is required to find multiple solutions~\cite{vorndamme2017collision,pang2021identifying}. Particle filters may collapse onto a single mode and rely on tuned thresholds to detect contact events~\cite{manuelli2016localizing,bimbo2019collision,han2023proprioceptive}. Generative models on manipulators improve accuracy, but require an additional base force/torque sensor and handle at most two contacts~\cite{han2025cdm,han2026mixture}. On floating-base robots, learning-based approaches dominate and require labelled data for supervision~\cite{fu2026unitac,chen2026sixthsense}. Such data cannot enumerate all possible contact configurations, and learning may favour solutions represented in the data rather than explicitly accounting for multiple solutions, limiting generalisation.
+
+There are two underlying difficulties. First, estimation from proprioception alone is intrinsically underdetermined, as the dimension of feasible configurations exceeds the dimension of observations, especially for floating-base robots. Distinct contact sets can therefore reproduce the same observation even without noise~\cite{pang2021identifying}. Second, existing approaches report deterministic, sampled, or learned solutions, which cannot characterise all explanations or how plausible each one is. In response, we propose two refinements. First, we incorporate exteroceptive information, such as vision and electronic skin, into the inference to disambiguate results that proprioception alone cannot distinguish. Second, we represent the solution by assigning probabilities to every contact set.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=3.4in]{fig_probabilistic_approach2.pdf}
+  \caption{Contact estimation on a manipulator FR3, a quadruped Go2, and a humanoid G1 in simulation. Surface shading shows the posterior contact probability of each mesh point in a blue gradient. Red arrows are ground truth. Blue arrows are the conditional forces of the MAP contact set.}
+  \label{fig:probabilistic-approach}
+\end{figure}
+
+In this paper, we propose a probabilistic framework for external contact estimation in robots, whether the base is fixed or floating. By casting the problem as Bayesian inference, the posterior assigns probabilities to contact configurations. Contact detection, isolation, and identification follow from the same posterior. The contributions are summarised as follows. (i) We propose a probabilistic framework for contact estimation that incorporates exteroceptive information as a prior and fuses proprioceptive observations to obtain a posterior by Bayesian inference. (ii) We derive an exact analytical marginal likelihood for contact sets of arbitrary cardinality, eliminate ground support in closed form, and develop an adaptive evaluation scheme with bounded probability error.
+
+
+
+\section{Related Work}
+\label{sec:related-work}
+
+Model-based methods return deterministic solutions through optimisation~\cite{haddadin2017robot,vorndamme2017collision}. Sampling combined with gradient descent recovers all local optima for a single contact and shows that the residual often cannot distinguish contact locations~\cite{pang2021identifying}. Particle filters instead maintain samples on the robot surface weighted by the fitting error~\cite{bimbo2019collision,manuelli2016localizing,han2023proprioceptive}.
+
+Learning-based methods require robot-specific training data. Classification networks output a single contact estimate~\cite{fu2026unitac}, and generative models sample multiple hypotheses~\cite{han2025cdm,han2026mixture,chen2026sixthsense}. Their outputs, however, reflect the training distribution rather than a set of contact configurations that are physically consistent with the observation~\cite{chen2026sixthsense}.
+
+Our approach characterises the intrinsic multi-solution nature of the contact estimation problem as a posterior probability distribution. Proprioceptive measurements enter through the likelihood, while knowledge from other sources, such as vision and electronic skins, enters through the prior.
+
+\section{Problem Statement}
+\label{sec:problem-statement}
+We introduce the general floating-base dynamics, derive the observation model from proprioceptive measurements, and accommodate exteroceptive information. Finally, we formulate contact detection and isolation through a posterior distribution over contact sets.
+
+\subsection{Floating-Base Dynamics}
+\label{sec:floating-base-dynamics}
+Consider a floating-base robot with $n$ actuated joints, joint co-ordinates $\mathbf{q}\in\mathbb{R}^{n}$, joint torques $\boldsymbol{\tau}_{\mathrm{act}}\in\mathbb{R}^{n}$ and an unactuated base with pose $\mathbf{T}_{\mathrm{b}}\in SE(3)$. The spatial base twist $\boldsymbol{\varpi}\in\mathbb{R}^{6}$ stacks its linear and angular components in the world frame, and $\boldsymbol{\varpi}^{\wedge}=\dot{\mathbf{T}}_{\mathrm{b}}\mathbf{T}_{\mathrm{b}}^{-1}\in\mathfrak{se}(3)$. The robot configuration and the generalised velocity are
+\begin{equation}
+  \begin{aligned}
+    \mathbf{x}&=(\mathbf{T}_{\mathrm{b}},\mathbf{q})
+    \in SE(3)\times\mathbb{R}^{n},\\
+    \mathbf{v}&=\begin{bmatrix}\boldsymbol{\varpi}^{T}&\dot{\mathbf{q}}^{T}\end{bmatrix}^{T}
+    \in\mathbb{R}^{6+n}.
+  \end{aligned}
+\end{equation}
+Let $\mathcal{M}$ be the set of robot surface mesh points, and let $C_1\subseteq\mathcal{M}$ be the unknown set of mesh points that are active contact locations. The floating-base dynamics are given by
+\begin{equation}
+  \mathbf{M}(\mathbf{x})\dot{\mathbf{v}}+\mathbf{h}(\mathbf{x},\mathbf{v})=\mathbf{S}^{T}\boldsymbol{\tau}_{\mathrm{act}}+\sum_{i\in C_1}\mathbf{J}_{i}^{T}(\mathbf{x})\boldsymbol{\mathcal{F}}_{i},
+\end{equation}
+where $\mathbf{M}$ is the mass matrix, $\mathbf{h}$ includes centripetal, Coriolis, gravity and friction terms, $\mathbf{S}=\begin{bmatrix}\mathbf{0}_{n\times6}&\mathbf{I}_{n}\end{bmatrix}$ is the selection matrix, $\mathbf{J}_{i}$ is the Jacobian matrix at the surface mesh point indexed by $i$, and $\boldsymbol{\mathcal{F}}_{i}$ is the external contact wrench containing the force and moment about that point in the world frame. We define the generalised external torque as
+\begin{equation}
+  \boldsymbol{\tau}_{\mathrm{ext}}
+  =\mathbf{M}(\mathbf{x})\dot{\mathbf{v}}
+  +\mathbf{h}(\mathbf{x},\mathbf{v})
+  -\mathbf{S}^{T}\boldsymbol{\tau}_{\mathrm{act}},
+\end{equation}
+where the first $6$ components represent the resultant external force and moment on the robot, expressed in the world frame, and the remaining $n$ components represent the joint external torque induced by contacts.
+
+We partition the set of contact points into two, i.e., $C_1=C_{\mathrm{g}}\cup C$ with $C_{\mathrm{g}}\cap C=\emptyset$, where $C_{\mathrm{g}}$ contains the ground support locations and $C$ contains the additional external contact locations. The external torque therefore decomposes as
+\begin{equation}\label{eq:contact-decomposition}
+  \boldsymbol{\tau}_{\mathrm{ext}}
+  =\sum_{i\in C_{\mathrm{g}}}\mathbf{J}_{i}^{T}(\mathbf{x})\boldsymbol{\mathcal{F}}_{i}
+  +\sum_{i\in C}\mathbf{J}_{i}^{T}(\mathbf{x})\boldsymbol{\mathcal{F}}_{i}.
+\end{equation}
+This equality provides the governing constraint for estimating external contacts on floating-base robots. For fixed-base robots, eliminating the base equations yields the same formulation with $\mathbf{x}=\mathbf{q}$, $\mathbf{v}=\dot{\mathbf{q}}$, $\mathbf{S}=\mathbf{I}_{n}$ and $C_{\mathrm{g}}=\emptyset$, where $\mathbf{M}(\mathbf{q})$, $\mathbf{h}(\mathbf{q},\dot{\mathbf{q}})$ and $\mathbf{J}_{i}(\mathbf{q})$ denote their corresponding joint space reductions.
+
+
+
+\subsection{Proprioceptive Observations}
+\label{sec:proprioceptive-observations}
+The generalised external torque $\boldsymbol{\tau}_{\mathrm{ext}}$ cannot be measured directly but must be estimated from joint feedback and, for floating-base robots, a base-mounted inertial measurement unit (IMU). Measurements are used in two cascaded stages. The first stage obtains the floating-base state $\{\mathbf{x},\mathbf{v}\}$, and the second combines this state with the dynamics model and joint feedback to obtain estimates $\tilde{\boldsymbol{\tau}}_{\mathrm{ext}}$.
+
+\textbf{Floating-Base State.} For fixed-base robots, this stage is bypassed. Otherwise, we use a contact-aided invariant extended Kalman filter~\cite{hartley2020contact} to fuse the IMU and joint feedback with kinematic constraints at approximately stationary ground contacts. Given ground-contact flags, the filter estimates the base pose and velocity, IMU biases, and ground-contact positions, while the additional contact set $C$ remains unknown.
+
+\textbf{Generalised Momentum Observer.} We construct an observer to estimate the generalised external torque following~\cite{haddadin2017robot}, which avoids measuring joint accelerations. Let $\mathbf{p}=\mathbf{M}(\mathbf{x})\mathbf{v}$ be the generalised momentum. Differentiating it and substituting the dynamics gives $\dot{\mathbf{p}}=\mathbf{S}^{T}\boldsymbol{\tau}_{\mathrm{act}}+\boldsymbol{\beta}+\boldsymbol{\tau}_{\mathrm{ext}}$, where $\boldsymbol{\beta}=\dot{\mathbf{M}}(\mathbf{x})\mathbf{v}-\mathbf{h}(\mathbf{x},\mathbf{v})$.
+The observer takes the form
+\begin{equation}\label{eq:momentum-observer}
+  \dot{\hat{\mathbf{p}}}=\mathbf{S}^{T}\boldsymbol{\tau}_{\mathrm{act}}+\boldsymbol{\beta}+\mathbf{r},\qquad
+  \mathbf{r}=\mathbf{K}_{\mathrm{o}}(\mathbf{p}-\hat{\mathbf{p}}),
+\end{equation}
+where $\mathbf{K}_{\mathrm{o}}$ is a diagonal gain, and is initialised with $\hat{\mathbf{p}}(0)=\mathbf{p}(0)$. With exact model, the residual $\mathbf{r}$ converges to $\boldsymbol{\tau}_{\mathrm{ext}}$, so in practice we use it as the observation $\tilde{\boldsymbol{\tau}}_{\mathrm{ext}}$.
+
+\textbf{Observation Model.} We model the observation uncertainty as a comprehensive Gaussian noise on~\eqref{eq:contact-decomposition}, which gives
+\begin{equation}\label{eq:observation-model}
+  \tilde{\boldsymbol{\tau}}_{\mathrm{ext}}=\boldsymbol{\tau}_{\mathrm{ext}}+\mathbf{n},\qquad\mathbf{n}\sim\mathcal{N}(\mathbf{0},\mathbf{R}).
+\end{equation}
+The noise covariance lumps together uncertainties in the dynamics model, state estimation, and joint sensor noise.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=3.4in]{fig_multiple_contact_patterns.pdf}
+  \caption{Multiple contact explanations given one observation. Each arrow represents the contribution of a generalised contact force. The resultants of the sets $\{i_1,i_2\}$, $\{i_3\}$ and $\{i_4,i_5,i_6\}$ are indistinguishable within the observation noise indicated by the radial shading.}
+  \label{fig:multiple-contact-patterns}
+\end{figure}
+
+One observation generally admits multiple explanations. Different contact numbers, locations, and magnitudes can produce the same generalised external torque, and this non-uniqueness persists even with no noise. Fig.~\ref{fig:multiple-contact-patterns} illustrates this ambiguity, where sets of one, two and three contacts all yield close resultants. A single estimate therefore cannot represent the solution set, motivating estimation of a posterior distribution over all contact configurations.
+
+\subsection{Exteroceptive Information}
+\label{sec:exteroceptive-information}
+The external torque is linear in the contact forces but depends non-linearly on contact locations through the Jacobians at discrete surface points. We therefore treat locations as hypotheses. Exteroceptive information from other sources then requires no observation model and enters only through the contact set prior. For example, a vision-language model can predict contact on a body mesh%~\cite{tripathi2023deco}
+, an electronic skin measures contact at its taxels%~\cite{li2026large}
+, and a world model trained from data can predict contact from the state and action history%~\cite{liao2026supermimic,fey2026contact}
+. These sources supply priors at the link or point level and sharpen the posterior where the residual alone is ambiguous.
+
+\subsection{Probabilistic Contact Estimation}
+\label{sec:probabilistic-contact-estimation}
+Following the classifications~\cite{haddadin2017robot}, we propose our probabilistic contact representation and formulate detection and isolation through a posterior distribution over contact sets, with conditioning on $\mathbf{x}$ and $C_{\mathrm{g}}$ implicit.
+
+\textbf{Contact Representation.} Each hypothesis is a subset of the robot surface mesh points $\mathcal{M}$. Let $\mathcal{H}=\{C:C\subseteq\mathcal{M}\}$ be the hypothesis space. The contact set $C$ may be empty, contain any number of points and include several points on the same link. We seek the posterior $P(C\mid\tilde{\boldsymbol{\tau}}_{\mathrm{ext}})$, which assigns a probability to every contact configuration.
+
+\textbf{Contact Detection.} Decide whether any additional contact is present. The posterior probability of contact presence is
+\begin{equation}\label{eq:contact-presence-probability}
+  1-P(C=\emptyset\mid\tilde{\boldsymbol{\tau}}_{\mathrm{ext}}).
+\end{equation}
+Thresholding~\eqref{eq:contact-presence-probability} yields the Boolean detection output.
+
+\textbf{Contact Isolation.} The global \textit{maximum a posteriori} (MAP) solution gives a representative configuration
+\begin{equation}\label{eq:map-solution}
+  \hat{C}=\arg\max_{C\in\mathcal{H}} P(C\mid\tilde{\boldsymbol{\tau}}_{\mathrm{ext}})
+\end{equation}
+and contact count $|\hat{C}|$. For an interested mesh point $i\in\mathcal{M}$, use $\sum_{i\in C,C\in\mathcal{H}}P(C\mid\tilde{\boldsymbol{\tau}}_{\mathrm{ext}})$ for the contact probability, and the link probability follows analogously by summing over links with at least one active contact point. The contact count distribution $P(|C|=k\mid\tilde{\boldsymbol{\tau}}_{\mathrm{ext}})$ additionally quantifies how many contacts are present.
+
+\section{Method}
+\label{sec:method}
+In this section, we infer the posterior distribution over contact configurations, then identify forces conditional on the MAP solution. Specifically, we define the priors, treat the ground support forces, derive the exact marginal likelihood and the posterior, and introduce an adaptive evaluation with a certified error bound. We perform inference independently for each external torque observation, evaluating the geometry at the current configuration.
+
+\subsection{Contact Priors}
+\label{sec:contact-priors}
+The posterior requires two priors, one over contact sets and one over the forces that each set transmits. We preprocessed candidate points and their inward surface normals, and their Jacobians follow from the robot configuration.
+
+\textbf{Contact Set Prior.} The prior $P(C)$ encodes the expected contact configuration from various sources. If given link-level information, let $r_\ell$ be the probability that link $\ell\in\mathcal{L}$ is in contact, $\ell(i)$ the link containing point $i$, and $\mathcal{A}(C)=\{\ell(i):i\in C\}$ the set of links activated by $C$. Treating links as independent gives the contact set prior
+\begin{equation}
+  P(C)=q(C\mid\mathcal{A}(C))\prod_{\ell\in\mathcal{A}(C)}r_\ell\prod_{\ell\in\mathcal{L}\setminus\mathcal{A}(C)}(1-r_\ell),
+\end{equation}
+where $q(C\mid\mathcal{A})$ distributes the contacts uniformly within the active links, with $q(\emptyset\mid\emptyset)=1$. If point-level probability $\pi_i$ can be supplied, then $P(C)\propto\prod_{i\in C}\pi_i\prod_{i\in\mathcal{M}\setminus C}(1-\pi_i)$ defines a contact set prior. If no further knowledge is available, simply use the uniform distribution over surface area $r_\ell\propto A_\ell$, where $A_\ell$ is the surface area of link $\ell$.
+
+\begin{figure}[t]
+  \centering
+  \subfloat[]{\includegraphics{fig_force_prior.pdf}\label{fig:force-prior-contact}}\hspace{0.1in}%
+  \subfloat[]{\includegraphics{fig_force_prior_distributions.pdf}\label{fig:force-prior-distributions}}
+  \caption{Force prior. (a) Example contact on FR3 robot. (b) Normal force marginal (top) and the induced external torque marginal (bottom). A truncated, non-negative Gaussian prior yields an analytical skew-Gaussian likelihood. Dashed curves show common untruncated Gaussian references.}
+  \label{fig:force-prior}
+\end{figure}
+
+\textbf{Gaussian Force Prior.} Assume point contacts transmit forces with zero moments about their contact locations. Let $\mathbf{f}_i=\begin{bmatrix}f_{i,x}&f_{i,y}&f_{i,z}\end{bmatrix}^T$ express the force in a local orthonormal frame whose $z$-axis points inward. Let $\mathbf{G}_i\in\mathbb{R}^{6\times3}$ denote the map that transforms this local force into a world-frame wrench, i.e., $\boldsymbol{\mathcal{F}}_i=\mathbf{G}_i\mathbf{f}_i$, and denote $\mathbf{H}_i=\mathbf{J}_i^T\mathbf{G}_i$. By stacking the contact coefficient matrices $\mathbf{H}=\begin{bmatrix}\mathbf{H}_i\end{bmatrix}_{i\in C}$ and force vectors $\mathbf{f}=\begin{bmatrix}\mathbf{f}_i^T\end{bmatrix}^T_{i\in C}$, and analogously $\mathbf{H}_{\mathrm{g}}$ and $\mathbf{f}_{\mathrm{g}}$ over $C_{\mathrm{g}}$, the observation model~\eqref{eq:observation-model} can be written compactly as
+\begin{equation}\label{eq:force-only-observation}
+  \tilde{\boldsymbol{\tau}}_{\mathrm{ext}}=\mathbf{H}_{\mathrm{g}}\mathbf{f}_{\mathrm{g}}+\mathbf{H}\mathbf{f}+\mathbf{n}.
+\end{equation}
+We further assume non-negative normal contact $f_{i,z}\ge0$, thus model local $z$-components independently using a centred Gaussian distribution truncated to this half-space, namely,
+\begin{equation}\label{eq:external-wrench-prior}
+  \mathbf{f}_i\sim2\mathcal{N}(\mathbf{f}_i;\mathbf{0},\mathbf{Q}_i)\chi_{\{f_{i,z}\ge0\}},
+\end{equation}
+where $\mathbf{Q}_i=\text{diag}(\sigma_\mathrm{t}^2,\sigma_\mathrm{t}^2,\sigma_\mathrm{n}^2)$ is the reference covariance at contact $i$, with tangential (or frictional) standard deviation $\sigma_\mathrm{t}$ and normal standard deviation $\sigma_\mathrm{n}$. The indicator $\chi_{\{f_{i,z}\ge0\}}$ is one for $f_{i,z}\ge0$ and zero otherwise. The factor 2 normalises the half-Gaussian density for normal force components. The choice of anisotropic standard deviations provides a soft preference for the tangential force components. Fig.~\ref{fig:force-prior} illustrates this prior on an FR3 robot and shows the density distribution for a normal force component.
+
+\subsection{Ground Support Treatment}
+\label{sec:ground-support-treatment}
+The observation model~\eqref{eq:force-only-observation} separates ground support and additional contact forces. When the stacked local support forces can be measured, denoted by $\tilde{\mathbf{f}}_{\mathrm{g}}$, subtracting their contribution yields $\tilde{\boldsymbol{\tau}}_{\mathrm{ext}}^{\prime}=\tilde{\boldsymbol{\tau}}_{\mathrm{ext}}-\mathbf{H}_{\mathrm{g}}\tilde{\mathbf{f}}_{\mathrm{g}}$, then only the additional contact term remains, and the corresponding noise can be absorbed into a comprehensive noise $\mathbf{n}^{\prime}\sim\mathcal{N}(\mathbf{0},\mathbf{R}^{\prime})$. Without measurements, we can estimate support and external forces jointly by stacking all coefficient matrices and force variables. However, this direct treatment increases the integration dimension for every hypothesis and can be computationally expensive. We therefore introduce two alternatives.
+
+\textbf{Marginalisation.} Model the unknown support forces by a Gaussian prior $\mathbf{f}_{\mathrm{g}}\sim\mathcal{N}(\boldsymbol{\mu}_{\mathrm{g}},\boldsymbol{\Sigma}_{\mathrm{g}})$, independent of the additional contacts and noise. Integrating this prior shifts the observation by the expected support load and adds support uncertainty to its covariance,
+\begin{equation}\label{eq:gaussian-support-marginalisation}
+  \begin{aligned}
+    &\tilde{\boldsymbol{\tau}}_{\mathrm{ext}}^{\prime}=\tilde{\boldsymbol{\tau}}_{\mathrm{ext}}-\mathbf{H}_{\mathrm{g}}\boldsymbol{\mu}_{\mathrm{g}}=\mathbf{H}\mathbf{f}+\mathbf{n}^{\prime},\\
+    &\mathbf{n}^{\prime}\sim\mathcal{N}(\mathbf{0},\mathbf{R}+\mathbf{H}_{\mathrm{g}}\boldsymbol{\Sigma}_{\mathrm{g}}\mathbf{H}_{\mathrm{g}}^T).
+  \end{aligned}
+\end{equation}
+This retains all observation dimensions without increasing the external force integration dimension. Its Gaussian support prior permits signed normal forces. The support mean and covariance describe the expected load distribution and are usually chosen based on the robot's gravity.
+
+\textbf{Projection.} Remove support contributions without specifying their prior. Let the columns of $\mathbf{P}^T\in\mathbb{R}^{(6+n)\times d}$ form an orthonormal basis for the left null-space of $\mathbf{H}_{\mathrm{g}}$, then we have $\mathbf{P}\mathbf{H}_{\mathrm{g}}=\mathbf{0}$, and the projected observation model is
+\begin{equation}\label{eq:projected-observation}
+  \begin{aligned}
+    &\tilde{\boldsymbol{\tau}}_{\mathrm{ext}}^{\prime}=\mathbf{P}\tilde{\boldsymbol{\tau}}_{\mathrm{ext}}=\mathbf{P}\mathbf{H}\mathbf{f}+\mathbf{n}^{\prime},\\
+    &\mathbf{n}^{\prime}\sim\mathcal{N}(\mathbf{0},\mathbf{P}\mathbf{R}\mathbf{P}^T),
+  \end{aligned}
+\end{equation}
+where $d=6+n-\text{rank}(\mathbf{H}_{\mathrm{g}})$. While this treatment eliminates the ground support forces, it also removes potential contact components in the subspace of generalised forces. Its posterior therefore conditions on the reduced observation.
+
+\subsection{Bayesian Inference}
+\label{sec:bayesian-inference}
+
+After handling the ground support, we estimate the contact set and its associated contact forces. For a hypothesis $C\in\mathcal{H}$, the vector $\mathbf{f}\in\mathbb{R}^{3|C|}$ stacks local contact forces, and the matrix $\mathbf{H}$ concatenates their transformations to $\tilde{\boldsymbol{\tau}}_{\mathrm{ext}}$, with dependence on $C$ implicit. For simplicity, we write the resulting observation model as
+\begin{equation}\label{eq:inference-observation-model}
+  \tilde{\boldsymbol{\tau}}_{\mathrm{ext}}=\mathbf{H}\mathbf{f}+\mathbf{n},\qquad\mathbf{n}\sim\mathcal{N}(\mathbf{0},\mathbf{R}).
+\end{equation}
+
+\textbf{Exact Analytical Likelihood.} Integrating out the local forces under the independent priors $p(\mathbf{f}\mid C)=\prod_{i\in C}p_i(\mathbf{f}_i)$ gives the likelihood $L_C=p(\tilde{\boldsymbol{\tau}}_{\mathrm{ext}}\mid C)$,
+\begin{equation}\label{eq:contact-evidence-integral}
+  L_C=\int\mathcal{N}(\tilde{\boldsymbol{\tau}}_{\mathrm{ext}};\mathbf{H}\mathbf{f},\mathbf{R})p(\mathbf{f}\mid C)\,\mathrm{d}\mathbf{f}.
+\end{equation}
+With the prior in~\eqref{eq:external-wrench-prior}, marginalising the contact forces yields the following exact analytical expression,
+\begin{equation}\label{eq:analytical-likelihood}
+  L_C=2^{|C|}\mathcal{N}(\tilde{\boldsymbol{\tau}}_{\mathrm{ext}};\mathbf{0},\boldsymbol{\Sigma}_C)\Phi_{|C|}(\mathbf{B}\boldsymbol{\mu}_C,\mathbf{B}\boldsymbol{\Gamma}_C\mathbf{B}^T),
+\end{equation}
+where $\Phi_k(\boldsymbol{\mu},\boldsymbol{\Gamma})=P(\mathbf{z}\le\boldsymbol{\mu})$ is the cumulative distribution function (CDF) of a $k$-dimensional Gaussian $\mathbf{z}\sim\mathcal{N}(\mathbf{0},\boldsymbol{\Gamma})$, with the inequality interpreted componentwise ($\Phi_0=1$), $\mathbf{B}$ is a selection matrix that extracts the normal components of the stacked force vector $\mathbf{f}$. Denote $\mathbf{Q}_C=\text{diag}(\{\mathbf{Q}_i\}_{i\in C})$, the remaining parameters are computed as
+\begin{equation}\label{eq:likelihood-parameters}
+  \begin{aligned}
+    &\boldsymbol{\Sigma}_C=\mathbf{R}+\mathbf{H}\mathbf{Q}_C\mathbf{H}^T,\\
+    &\boldsymbol{\mu}_C=\mathbf{Q}_C\mathbf{H}^T\boldsymbol{\Sigma}_C^{-1}\tilde{\boldsymbol{\tau}}_{\mathrm{ext}},\\
+    &\boldsymbol{\Gamma}_C=\mathbf{Q}_C-\mathbf{Q}_C\mathbf{H}^T\boldsymbol{\Sigma}_C^{-1}\mathbf{H}\mathbf{Q}_C.
+  \end{aligned}
+\end{equation}
+The derivation of~\eqref{eq:analytical-likelihood} is given in the Appendix. The multivariate CDF gives the conditional probability that all normal components are non-negative, and is evaluated numerically~\cite{genz2009computation}. As illustrated in Fig.~\ref{fig:force-prior-distributions}, the probability density of the external torque is generally skew-Gaussian under this prior.
+
+\textbf{Contact Set Posterior.} Bayes' rule combines the likelihood with the contact set prior to give the posterior, i.e.,
+\begin{equation}\label{eq:normalised-contact-posterior}
+  P(C\mid\tilde{\boldsymbol{\tau}}_{\mathrm{ext}})
+    =\frac{P(C)L_C}{\sum_{S\in\mathcal{H}}P(S)L_S},
+\end{equation}
+where the likelihood is computed from~\eqref{eq:analytical-likelihood}. The probability that the robot is under contact is $1-P(\emptyset\mid\tilde{\boldsymbol{\tau}}_{\mathrm{ext}})$. Isolation follows by summing $P(C\mid\tilde{\boldsymbol{\tau}}_{\mathrm{ext}})$ over configurations containing a candidate point or at least one point on a given link. Summing over configurations of equal cardinality gives the distribution of contact count. The global MAP contact set is therefore given by~\eqref{eq:map-solution}, providing a representative contact configuration for the force identification.
+
+\textbf{Contact Force Identification.} If $\hat{C}=\emptyset$, no additional contact force is reported. Otherwise, we identify the force conditional on the MAP contact set $\hat{C}$ by minimising the negative log-posterior. Since we have
+\begin{equation}
+  p(\mathbf{f}\mid\tilde{\boldsymbol{\tau}}_{\mathrm{ext}},\hat{C})\propto p(\tilde{\boldsymbol{\tau}}_{\mathrm{ext}}\mid\mathbf{f},\hat{C})p(\mathbf{f}\mid\hat{C}),
+\end{equation}
+the conditional MAP force is given by the quadratic program
+\begin{equation}\label{eq:conditional-map-wrenches}
+  \hat{\mathbf{f}}=\arg\min_{\mathbf{B}\mathbf{f}\ge\mathbf{0}}\left\{\frac{1}{2}\|\tilde{\boldsymbol{\tau}}_{\mathrm{ext}}-\mathbf{H}\mathbf{f}\|_{\mathbf{R}^{-1}}^2+\frac{1}{2}\|\mathbf{f}\|_{\mathbf{Q}_{\hat{C}}^{-1}}^2\right\},
+\end{equation}
+where $\mathbf{B}$ is the selection matrix that extracts normal force components, $\|\mathbf{z}\|_{\mathbf{A}}^2=\mathbf{z}^T\mathbf{A}\mathbf{z}$ denotes the weighted squared norm. The first term is the negative log-likelihood, and the second term regularises the solution using its prior.
+
+\subsection{Adaptive Evaluation}
+\label{sec:adaptive-evaluation}
+
+For measured, marginalised or projected ground support, high-dimensional Gaussian CDF evaluations can dominate the likelihood calculation. We prioritise hypotheses using a bound that applies to any non-empty contact set $C\in\mathcal{H}$. Using the fact that a multivariate Gaussian CDF is no greater than every univariate marginal CDF, each unnormalised weight $w_C=P(C)L_C$ consequently admits the upper bound
+\begin{equation}\label{eq:hypothesis-evidence-upper-bound}
+  \begin{aligned}
+    &\bar{w}_C=2^{|C|}P(C)\mathcal{N}(\tilde{\boldsymbol{\tau}}_{\mathrm{ext}};\mathbf{0},\boldsymbol{\Sigma}_C)\min_{i\in C}\Phi(a_{C,i}),\\
+    &a_{C,i}=\frac{[\mathbf{B}\boldsymbol{\mu}_C]_i}{\sqrt{[\mathbf{B}\boldsymbol{\Gamma}_C\mathbf{B}^T]_{ii}}},
+  \end{aligned}
+\end{equation}
+where $\boldsymbol{\Sigma}_C$, $\boldsymbol{\mu}_C$, and $\boldsymbol{\Gamma}_C$ are given in~\eqref{eq:likelihood-parameters}, $\mathbf{B}$ selects normal force components, and $\Phi$ is the standard univariate Gaussian CDF. For a singleton, the bound is exact. We evaluate the empty and singleton hypotheses first, then the remaining CDFs in descending order by sorting their upper bounds.
+
+\textbf{Error Analysis.} Let $\mathcal{E}$ be the set of evaluated hypotheses and $\mathcal{R}=\mathcal{H}\setminus\mathcal{E}$ be the set of all remaining hypotheses. Let $Z_{\mathcal{E}}=\sum_{C\in\mathcal{E}}w_C$ and $Z_{\mathcal{R}}=\sum_{C\in\mathcal{R}}w_C$ be exact weights, and $U_{\mathcal{R}}=\sum_{C\in\mathcal{R}}\bar{w}_C$ be the upper bound. We define the approximate posterior $\tilde{P}$ for a contact set by normalising the evaluated exact weights and assigning zero to the remaining hypotheses, namely,
+\begin{equation}
+  \tilde{P}(C\mid\tilde{\boldsymbol{\tau}}_{\mathrm{ext}})=\begin{cases}w_C/Z_{\mathcal{E}}&\quad\text{if }C\in\mathcal{E}\\0&\quad\text{otherwise}.\end{cases}
+\end{equation}
+The stopping criterion of the adaptive evaluation is $U_{\mathcal{R}}/(Z_{\mathcal{E}}+U_{\mathcal{R}})\le\epsilon$, where $0<\epsilon<1$. Once the stopping condition holds, the inequality $Z_{\mathcal{R}}\le U_{\mathcal{R}}$ gives the error bound
+\begin{equation}\label{eq:posterior-error-bound}
+  \begin{aligned}
+    &\max_{A\subseteq\mathcal{H}}\left|P(A\mid\tilde{\boldsymbol{\tau}}_{\mathrm{ext}})-\tilde{P}(A\mid\tilde{\boldsymbol{\tau}}_{\mathrm{ext}})\right|\\
+    &\qquad\qquad=\frac{Z_{\mathcal{R}}}{Z_{\mathcal{E}}+Z_{\mathcal{R}}}\le\frac{U_{\mathcal{R}}}{Z_{\mathcal{E}}+U_{\mathcal{R}}}\le\epsilon.
+  \end{aligned}
+\end{equation}
+Thus, every posterior event probability has an absolute omission error of at most $\epsilon$. Setting $\epsilon=0$ evaluates all hypotheses.
+
+\textbf{Preservation of MAP Hypothesis.} The following condition is sufficient to certify that the global MAP hypothesis has been evaluated
+\begin{equation}\label{eq:map-preservation-condition}
+  \max_{C\in\mathcal{R}}w_C\le\max_{C\in\mathcal{R}}\bar{w}_C<\max_{C\in\mathcal{E}}w_C.
+\end{equation}
+Every unevaluated weight is bounded above by $\bar{w}_C$ and is therefore smaller than the largest evaluated weight. Normalising the evaluated weights preserves their ordering, so the approximate posterior preserves the global MAP hypothesis.
+
+
+
+\section{Experiments}
+\label{sec:experiments}
+
+\subsection{Preliminary Results}
+
+\textbf{Setup.} We have implemented a modular ROS~2 package, including robot interfaces, control policies, estimators, and visualisation tools.
+
+\textbf{Simulation Case Studies.} We have applied the method to a manipulator FR3, a quadruped Go2 and a humanoid G1 in simulation, as shown in Fig.~\ref{fig:probabilistic-approach}. A detailed example in Fig.~\ref{fig:g1-patterns} shows a two-contact case on G1, where the three most probable contact sets explain the observation within the noise level but place the contacts differently.
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=3.4in]{fig_patterns_g1.pdf}
+  \caption{Three most probable contact sets for two external forces on a G1 in simulation (top). Red arrows show the ground truth, and blue arrows show the conditional MAP forces for each set. Surface shading shows point probabilities. All cases produce joint torques within the noise $\sigma$ envelope (bottom).}
+  \label{fig:g1-patterns}
+\end{figure}
+
+\textbf{Hardware.} The FR3, Go2, and G1 platforms are all available in our laboratory. We have prepared customised electronic skin that can be attached to or cover the robots.
+
+\subsection{Validation Plan}
+
+\textbf{Simulation.} We plan to sample random contact loads with varying counts, locations, and magnitudes to obtain statistics of estimation performance. We plan to compare these against optimisation-based and particle-filter estimators. We will also evaluate corner cases such as singular configurations. Varying the confidence of link-level and point-level priors will show how informative a prior must be for the posterior to concentrate on the true configuration.
+
+\textbf{Hardware.} We plan to validate the method on the hardware platforms, mainly the G1. Electronic skin provides ground truth contact locations and, on covered regions, can serve as a link-level or point-level prior. These experiments will test whether the trends found in simulation transfer to real robots.
+
+\textbf{Evaluation Metric.} Since contacts may occur anywhere on the surface while hypotheses consist of discrete mesh points, we consider the $\delta$-neighbourhood of the truth, where $\delta$ is the largest surface geodesic distance from any surface mesh point to its nearest point. We collect contact sets that match every true contact within the neighbourhood, and report the negative log probability as a performance metric.
+
+\subsection{Expected Insights}
+
+\begin{itemize}
+  \item How the multi-solution nature of contact estimation is characterised probabilistically, depending on the contact number, location, and robot configuration.
+  \item How informative a prior must be to recover the true configuration, guiding the choice and confidence requirements of prior sources.
+  \item How the uncertainty grows near singular configurations, flagging unreliable estimates instead of failing silently.
+  \item How knowledge of contact probabilities helps improve downstream whole-body control.
+\end{itemize}
+
+\appendix[Derivation of Analytical Likelihood]
+In this appendix, we show~\eqref{eq:analytical-likelihood}. The proof takes approximately one column. Due to the page limit, we did not include this in the initial submission (Stage 1). However, we carefully checked the proof to ensure it is correct.
+
+\clearpage
+
+% \section{Conclusion}
+% \label{sec:conclusion}
+
+% The conclusion goes here.
+
+
+
+% \section*{Acknowledgements}
+
+%% Use plainnat to work nicely with natbib.
+\bibliographystyle{plainnat}
+\bibliography{references}
+
+\clearpage
+
+\appendix
+In this appendix, we show~\eqref{eq:analytical-likelihood}. For each contact set $C\in\mathcal{H}$, define $k=|C|$ and
+\begin{equation}
+  \mathcal{K}=\{\mathbf{f}\in\mathbb{R}^{3k}:f_{i,z}\ge0,i\in C\}.
+\end{equation}
+Let $\mathbf{u}=\mathbf{B}\mathbf{f}\in\mathbb{R}^k$ denote the normal force vector, where $\mathbf{B}$ is the selection matrix, then $\mathbf{f}\in\mathcal{K}$ if and only if $\mathbf{u}\ge\mathbf{0}$ componentwise. Restricting the Gaussian normal force prior to the non-negative half requires multiplying by a normalisation constant $2^k$. The prior distribution is consequently
+\begin{equation}
+  p(\mathbf{f}\mid C)=2^k\mathcal{N}(\mathbf{f};\mathbf{0},\mathbf{Q}_C)\chi_{\{\mathbf{f}\in\mathcal{K}\}}.
+\end{equation}
+Substituting it into~\eqref{eq:contact-evidence-integral} and writing $\boldsymbol{\tau}=\tilde{\boldsymbol{\tau}}_{\mathrm{ext}}$ to keep notation clean, we have
+\begin{equation}\label{eq:truncated-evidence-integral}
+  L_C=2^k\int_{\mathcal{K}}
+    \mathcal{N}(\boldsymbol{\tau};\mathbf{H}\mathbf{f},\mathbf{R})
+    \mathcal{N}(\mathbf{f};\mathbf{0},\mathbf{Q}_C)\,\mathrm{d}\mathbf{f}.
+\end{equation}
+Consider the untruncated Gaussian model $\mathbf{f}\sim\mathcal{N}(\mathbf{0},\mathbf{Q}_C)$ with independent noise $\mathbf{n}\sim\mathcal{N}(\mathbf{0},\mathbf{R})$. We have $\boldsymbol{\tau}=\mathbf{H}\mathbf{f}+\mathbf{n}$ and $\mathbf{u}=\mathbf{B}\mathbf{f}$, so their joint distribution is Gaussian:
+\begin{equation}\label{eq:joint-observation-normal-force}
+  p(\boldsymbol{\tau},\mathbf{u}\mid C)=\mathcal{N}\left(\begin{bmatrix}\mathbf{0}\\\mathbf{0}\end{bmatrix},\begin{bmatrix}\boldsymbol{\Sigma}_C&\mathbf{H}\mathbf{Q}_C\mathbf{B}^T\\\mathbf{B}\mathbf{Q}_C\mathbf{H}^T&\mathbf{B}\mathbf{Q}_C\mathbf{B}^T\end{bmatrix}\right),
+\end{equation}
+where $\boldsymbol{\Sigma}_C=\mathbf{R}+\mathbf{H}\mathbf{Q}_C\mathbf{H}^T$ represents the covariance derived with the untruncated Gaussian model. Breaking this joint density into the product of marginal and conditional factors by using the Schur complement, we have
+\begin{equation}\label{eq:gaussian-conditioning-identity}
+  \begin{aligned}
+    p(\boldsymbol{\tau},\mathbf{u}\mid C)&=p(\boldsymbol{\tau}\mid C)p(\mathbf{u}\mid\boldsymbol{\tau},C)\\
+    &=\mathcal{N}(\boldsymbol{\tau};\mathbf{0},\boldsymbol{\Sigma}_C)\mathcal{N}(\mathbf{u};\mathbf{B}\boldsymbol{\mu}_C,\mathbf{B}\boldsymbol{\Gamma}_C\mathbf{B}^T),
+  \end{aligned}
+\end{equation}
+where $\boldsymbol{\mu}_C$ and $\boldsymbol{\Gamma}_C$ are the mean and covariance of the full force vector conditioned on the torque under the untruncated Gaussian model, with
+\begin{equation}
+  \begin{aligned}
+    \boldsymbol{\mu}_C&=\mathbf{Q}_C\mathbf{H}^T\boldsymbol{\Sigma}_C^{-1}\boldsymbol{\tau},\\
+    \boldsymbol{\Gamma}_C&=\mathbf{Q}_C-\mathbf{Q}_C\mathbf{H}^T\boldsymbol{\Sigma}_C^{-1}\mathbf{H}\mathbf{Q}_C.
+  \end{aligned}
+\end{equation}
+The factoring gives the conditional mean $\mathbf{B}\boldsymbol{\mu}_C$ and covariance $\mathbf{B}\boldsymbol{\Gamma}_C\mathbf{B}^T$ for the selected normal components. Marginalising the tangential force components in~\eqref{eq:truncated-evidence-integral} leaves an integral over the non-negative normal components $\mathbf{u}$. Using~\eqref{eq:gaussian-conditioning-identity}, we have
+\begin{equation}\label{eq:evidence-normal-orthant}
+  \begin{aligned}
+    L_C&=2^k\int_{\mathbf{u}\ge\mathbf{0}}p(\boldsymbol{\tau},\mathbf{u}\mid C)\,\mathrm{d}\mathbf{u}\\
+    &=2^k\mathcal{N}(\boldsymbol{\tau};\mathbf{0},\boldsymbol{\Sigma}_C)P(\mathbf{u}\ge\mathbf{0}),
+  \end{aligned}
+\end{equation}
+where the probability is taken under the conditional Gaussian density $p(\mathbf{u}\mid\boldsymbol{\tau},C)$. Let $\mathbf{z}\sim\mathcal{N}(\mathbf{0},\mathbf{B}\boldsymbol{\Gamma}_C\mathbf{B}^T)$ and consider $\mathbf{u}=\mathbf{B}\boldsymbol{\mu}_C+\mathbf{z}$. The remaining integral is therefore exactly the multivariate Gaussian CDF, i.e.,
+\begin{equation}\label{eq:orthant-to-gaussian-cdf}
+  \begin{aligned}
+    P(\mathbf{u}\ge\mathbf{0})&=P(-\mathbf{z}\le\mathbf{B}\boldsymbol{\mu}_C)\\
+      &=\Phi_k(\mathbf{B}\boldsymbol{\mu}_C,\mathbf{B}\boldsymbol{\Gamma}_C\mathbf{B}^T).
+  \end{aligned}
+\end{equation}
+Substitution it into~\eqref{eq:evidence-normal-orthant} yields
+\begin{equation}
+  L_C=2^k\mathcal{N}(\boldsymbol{\tau};\mathbf{0},\boldsymbol{\Sigma}_C)\Phi_k(\mathbf{B}\boldsymbol{\mu}_C,\mathbf{B}\boldsymbol{\Gamma}_C\mathbf{B}^T),
+\end{equation}
+for every $C\neq\emptyset$. For the empty contact set, we have $\Phi_0=1$ and $L_C=\mathcal{N}(\boldsymbol{\tau};\mathbf{0},\boldsymbol{\Sigma}_C)$.\qed
+
+\end{document}
+
+
