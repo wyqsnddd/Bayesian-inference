@@ -28,7 +28,7 @@
 \title{Bayesian Inference for External Contact Estimation}
 
 % You will get a Paper-ID when submitting a pdf file to the conference system
-\author{Author Names Omitted for Anonymous Review. Paper-ID [add your ID here]}
+\author{Author Names Omitted for Anonymous Review. Paper-ID [1710]}
 
 %\author{\authorblockN{Michael Shell}
 %\authorblockA{School of Electrical and\\Computer Engineering\\
@@ -102,6 +102,7 @@ There are two underlying difficulties. First, estimation from proprioception alo
   \includegraphics[width=3.4in]{fig_probabilistic_approach2.pdf}
   \caption{Contact estimation on a manipulator FR3, a quadruped Go2, and a humanoid G1 in simulation. Surface shading shows the posterior contact probability of each mesh point in a blue gradient. Red arrows are ground truth. Blue arrows are the conditional forces of the MAP contact set.}
   \label{fig:probabilistic-approach}
+  \vspace{-10pt}
 \end{figure}
 
 In this paper, we propose a probabilistic framework for external contact estimation in robots, whether the base is fixed or floating. By casting the problem as Bayesian inference, the posterior assigns probabilities to contact configurations. Contact detection, isolation, and identification follow from the same posterior. The contributions are summarised as follows. (i) We propose a probabilistic framework for contact estimation that incorporates exteroceptive information as a prior and fuses proprioceptive observations to obtain a posterior by Bayesian inference. (ii) We derive an exact analytical marginal likelihood for contact sets of arbitrary cardinality, eliminate ground support in closed form, and develop an adaptive evaluation scheme with bounded probability error.
@@ -180,6 +181,7 @@ The noise covariance lumps together uncertainties in the dynamics model, state e
   \includegraphics[width=3.4in]{fig_multiple_contact_patterns.pdf}
   \caption{Multiple contact explanations given one observation. Each arrow represents the contribution of a generalised contact force. The resultants of the sets $\{i_1,i_2\}$, $\{i_3\}$ and $\{i_4,i_5,i_6\}$ are indistinguishable within the observation noise indicated by the radial shading.}
   \label{fig:multiple-contact-patterns}
+  \vspace{-10pt}
 \end{figure}
 
 One observation generally admits multiple explanations. Different contact numbers, locations, and magnitudes can produce the same generalised external torque, and this non-uniqueness persists even with no noise. Fig.~\ref{fig:multiple-contact-patterns} illustrates this ambiguity, where sets of one, two and three contacts all yield close resultants. A single estimate therefore cannot represent the solution set, motivating estimation of a posterior distribution over all contact configurations.
@@ -229,6 +231,7 @@ where $q(C\mid\mathcal{A})$ distributes the contacts uniformly within the active
   \subfloat[]{\includegraphics{fig_force_prior_distributions.pdf}\label{fig:force-prior-distributions}}
   \caption{Force prior. (a) Example contact on FR3 robot. (b) Normal force marginal (top) and the induced external torque marginal (bottom). A truncated, non-negative Gaussian prior yields an analytical skew-Gaussian likelihood. Dashed curves show common untruncated Gaussian references.}
   \label{fig:force-prior}
+  \vspace{-10pt}
 \end{figure}
 
 \textbf{Gaussian Force Prior.} Assume point contacts transmit forces with zero moments about their contact locations. Let $\mathbf{f}_i=\begin{bmatrix}f_{i,x}&f_{i,y}&f_{i,z}\end{bmatrix}^T$ express the force in a local orthonormal frame whose $z$-axis points inward. Let $\mathbf{G}_i\in\mathbb{R}^{6\times3}$ denote the map that transforms this local force into a world-frame wrench, i.e., $\boldsymbol{\mathcal{F}}_i=\mathbf{G}_i\mathbf{f}_i$, and denote $\mathbf{H}_i=\mathbf{J}_i^T\mathbf{G}_i$. By stacking the contact coefficient matrices $\mathbf{H}=\begin{bmatrix}\mathbf{H}_i\end{bmatrix}_{i\in C}$ and force vectors $\mathbf{f}=\begin{bmatrix}\mathbf{f}_i^T\end{bmatrix}^T_{i\in C}$, and analogously $\mathbf{H}_{\mathrm{g}}$ and $\mathbf{f}_{\mathrm{g}}$ over $C_{\mathrm{g}}$, the observation model~\eqref{eq:observation-model} can be written compactly as
